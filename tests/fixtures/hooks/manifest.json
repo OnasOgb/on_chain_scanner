@@ -1,0 +1,22 @@
+{
+  "pair_a": {
+    "address": "0x441f773b3bb1ed4c6457d0528624112e43c02acc",
+    "bytes": 10342
+  },
+  "pair_b": {
+    "address": "0x778b0c4eea7d35d66513b587ba87fc9084b0eacc",
+    "bytes": 10342
+  },
+  "distinct": {
+    "address": "0x14bcc18fdb0e7a427122b9c2f1a40ff7d63eaacc",
+    "bytes": 6713
+  },
+  "fee_hook": {
+    "address": "0x4e3468951d49f2eea976ed0d6e75ffcb44a9a544",
+    "bytes": 25533
+  },
+  "curve_hook": {
+    "address": "0x75a54357d9c78a2db19004a5fdc76c50f9242aec",
+    "bytes": 13927
+  }
+}
