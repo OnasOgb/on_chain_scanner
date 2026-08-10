@@ -122,3 +122,54 @@ def test_label_counts_groups_identities(store):
     store.record_verdict(verdict(IDENT, Label.LAUNCHPAD))
     store.record_verdict(verdict(OTHER, Label.IGNORE))
     assert store.label_counts() == {"LAUNCHPAD": 1, "IGNORE": 1}
+
+
+def test_record_verdict_upserts_permissions_and_bonding_curve(store):
+    """Verify that calling record_verdict twice with different permissions/bonding_curve
+    actually updates those columns, not just label/score/reasons.
+
+    This is critical because multiple contract addresses can share one Identity but carry
+    different permissions derived from their deployed address.
+    """
+    from scanner.classifier.hookflags import HookFlag
+    from scanner.classifier.score import Signals, Verdict
+
+    # First verdict: permissions=0x1111, bonding_curve=False
+    signals1 = Signals(
+        identity=IDENT, permissions=HookFlag(0x1111), bonding_curve=False,
+        hook_callbacks_present=5, permissions_consistent=True,
+        references_pool_manager=True, launchpad_selector_hits=frozenset(),
+        observed_as_hook=True,
+    )
+    verdict1 = Verdict(IDENT, Label.CANDIDATE, 50, signals1, ("signal1",))
+    store.record_verdict(verdict1)
+    store.commit()
+
+    # Second verdict: same identity, different permissions=0x2222, bonding_curve=True, different label/score
+    signals2 = Signals(
+        identity=IDENT, permissions=HookFlag(0x2222), bonding_curve=True,
+        hook_callbacks_present=10, permissions_consistent=True,
+        references_pool_manager=False, launchpad_selector_hits=frozenset(),
+        observed_as_hook=False,
+    )
+    verdict2 = Verdict(IDENT, Label.LAUNCHPAD, 100, signals2, ("signal2",))
+    store.record_verdict(verdict2)
+    store.commit()
+
+    # Verify label and score updated
+    assert store.verdict_for(IDENT) == (Label.LAUNCHPAD, 100)
+
+    # Verify permissions and bonding_curve actually updated in the database
+    # by querying directly
+    row = store._conn.execute(
+        "SELECT label, score, permissions, bonding_curve, reasons FROM identities "
+        "WHERE length = ? AND digest = ?",
+        (IDENT.length, IDENT.digest),
+    ).fetchone()
+    assert row is not None
+    label_str, score, permissions, bonding_curve, reasons = row
+    assert label_str == "LAUNCHPAD"
+    assert score == 100
+    assert permissions == int(HookFlag(0x2222))  # Should be 0x2222, not 0x1111
+    assert bonding_curve == 1  # Should be True (1), not False (0)
+    assert reasons == "signal2"  # Should be from second verdict, not first

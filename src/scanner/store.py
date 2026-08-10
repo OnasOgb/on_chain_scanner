@@ -90,6 +90,10 @@ class Store:
         )
 
     def record_contract(self, address: str, identity: Identity, block_number: int) -> None:
+        """Record a contract address mapped to an identity.
+
+        Note: Callers must call commit() to persist writes to disk.
+        """
         self._conn.execute(
             "INSERT INTO contracts (address, length, digest, first_seen_block) "
             "VALUES (?, ?, ?, ?) ON CONFLICT(address) DO NOTHING",
@@ -97,11 +101,16 @@ class Store:
         )
 
     def record_verdict(self, verdict: Verdict) -> None:
+        """Record a computed verdict for an identity.
+
+        Note: Callers must call commit() to persist writes to disk.
+        """
         self._conn.execute(
             "INSERT INTO identities (length, digest, label, score, permissions, "
             "bonding_curve, reasons) VALUES (?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(length, digest) DO UPDATE SET "
-            "label = excluded.label, score = excluded.score, reasons = excluded.reasons",
+            "label = excluded.label, score = excluded.score, permissions = excluded.permissions, "
+            "bonding_curve = excluded.bonding_curve, reasons = excluded.reasons",
             (
                 verdict.identity.length,
                 verdict.identity.digest,
@@ -125,6 +134,10 @@ class Store:
     def record_pool(
         self, pool_id: str, hook: str, currency0: str, currency1: str, block_number: int
     ) -> None:
+        """Record a liquidity pool.
+
+        Note: Callers must call commit() to persist writes to disk.
+        """
         self._conn.execute(
             "INSERT INTO pools (pool_id, hook, currency0, currency1, block_number) "
             "VALUES (?, ?, ?, ?, ?) ON CONFLICT(pool_id) DO NOTHING",
