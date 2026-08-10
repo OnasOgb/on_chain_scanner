@@ -243,6 +243,7 @@ Every later classifier task depends on walking EVM bytecode correctly. Naive sca
 **Files:**
 - Create: `scripts/capture_fixtures.py`, `src/scanner/classifier/__init__.py`, `src/scanner/classifier/bytecode.py`
 - Create: `tests/fixtures/hooks/*.hex`, `tests/fixtures/hooks/manifest.json`
+- Create: `tests/conftest.py` (repo-root `tests/`, shared by all later tasks)
 - Test: `tests/classifier/test_bytecode.py`
 
 **Interfaces:**
@@ -325,14 +326,15 @@ curve_hook   0x75a54357d9c78a2db19004a5fdc76c50f9242aec 13927 bytes
 
 - [ ] **Step 3: Write the failing test**
 
-`tests/classifier/conftest.py`:
+`tests/conftest.py` — **note the location: the repo-root `tests/` directory, not `tests/classifier/`.** pytest scopes conftest fixtures to their own directory and below, and Tasks 10 and 11 use `hook_code` from `tests/sources/` and `tests/test_calibrate.py`. Putting it under `tests/classifier/` makes those later tests fail with `fixture 'hook_code' not found`.
+
 ```python
 import json
 from pathlib import Path
 
 import pytest
 
-FIXTURES = Path(__file__).parent.parent / "fixtures" / "hooks"
+FIXTURES = Path(__file__).parent / "fixtures" / "hooks"
 
 
 @pytest.fixture(scope="session")
@@ -451,7 +453,7 @@ Expected: 7 passed
 - [ ] **Step 7: Commit**
 
 ```bash
-git add scripts/capture_fixtures.py src/scanner/classifier/ tests/classifier/ tests/fixtures/
+git add scripts/capture_fixtures.py src/scanner/classifier/ tests/conftest.py tests/classifier/ tests/fixtures/
 git commit -m "feat: EVM opcode walker with real hook bytecode fixtures"
 ```
 
