@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx
 import pytest
 
@@ -122,3 +124,34 @@ async def test_rate_limiter_spaces_out_requests():
             await client.call("eth_blockNumber", [])
         elapsed = time.monotonic() - start
     assert elapsed >= 0.10  # two gaps of at least 1/20s
+
+
+def test_max_retries_zero_raises_value_error():
+    """max_retries=0 is invalid; must be at least 1."""
+    def handler(request):
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "ok"})
+
+    with pytest.raises(ValueError, match="max_retries must be at least 1"):
+        make_client(handler, max_retries=0)
+
+
+async def test_rate_limiter_enforces_spacing_under_concurrent_calls():
+    """Rate limiter must space requests even when called concurrently via asyncio.gather."""
+    import time
+
+    def handler(request):
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "ok"})
+
+    transport = httpx.MockTransport(handler)
+    async with JsonRpcClient("https://rpc.example", transport=transport, max_rps=10.0) as client:
+        start = time.monotonic()
+        # Five concurrent calls at 10 rps should take at least 0.4s (4 gaps of 0.1s each)
+        await asyncio.gather(
+            client.call("eth_blockNumber", []),
+            client.call("eth_blockNumber", []),
+            client.call("eth_blockNumber", []),
+            client.call("eth_blockNumber", []),
+            client.call("eth_blockNumber", []),
+        )
+        elapsed = time.monotonic() - start
+    assert elapsed >= 0.40  # four gaps of at least 1/10s

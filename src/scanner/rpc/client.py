@@ -37,6 +37,11 @@ class JsonRpcClient:
         backoff_base: float = 0.5,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        if max_retries < 1:
+            raise ValueError(
+                f"max_retries must be at least 1, got {max_retries}; "
+                "set to 1 for single attempts without retry, or higher to retry"
+            )
         self._url = url
         self._min_interval = 1.0 / max_rps if max_rps > 0 else 0.0
         self._max_retries = max_retries
@@ -97,7 +102,11 @@ class JsonRpcClient:
                 raise RpcError(error.get("code", 0), error.get("message", ""))
             return body["result"]
 
-        assert last_error is not None
+        if last_error is None:
+            raise RuntimeError(
+                f"call() exhausted {self._max_retries} attempts but produced no error; "
+                "this should not happen"
+            )
         raise last_error
 
     @staticmethod
