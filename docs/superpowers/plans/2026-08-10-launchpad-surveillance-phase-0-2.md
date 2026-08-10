@@ -2021,7 +2021,8 @@ class Store:
             "INSERT INTO identities (length, digest, label, score, permissions, "
             "bonding_curve, reasons) VALUES (?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(length, digest) DO UPDATE SET "
-            "label = excluded.label, score = excluded.score, reasons = excluded.reasons",
+            "label = excluded.label, score = excluded.score, reasons = excluded.reasons, "
+            "permissions = excluded.permissions, bonding_curve = excluded.bonding_curve",
             (
                 verdict.identity.length,
                 verdict.identity.digest,
