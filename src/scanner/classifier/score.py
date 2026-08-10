@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from scanner.classifier.bytecode import (
-    IHOOKS_CALLBACKS,
     hook_callbacks_present,
     references,
     selectors,
@@ -20,8 +19,6 @@ from scanner.classifier.bytecode import (
 from scanner.classifier.hookflags import CALLBACK_FOR_FLAG, HookFlag, is_bonding_curve, permissions
 from scanner.classifier.skeleton import Identity, identity
 from scanner.config import Config
-
-_HOOK_INTERFACE_MIN_CALLBACKS = 8
 
 
 class Label(StrEnum):
@@ -96,7 +93,7 @@ def score_signals(signals: Signals, weights: dict[str, int]) -> tuple[int, tuple
     if signals.references_pool_manager:
         total += weights["references_pool_manager"]
         reasons.append("references_pool_manager")
-    if signals.hook_callbacks_present >= _HOOK_INTERFACE_MIN_CALLBACKS:
+    if signals.hook_callbacks_present >= weights["hook_interface_min_callbacks"]:
         total += weights["implements_hook_interface"]
         reasons.append(f"implements_hook_interface({signals.hook_callbacks_present}/10)")
     if signals.launchpad_selector_hits:

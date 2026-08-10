@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from scanner.classifier.hookflags import HookFlag
@@ -97,8 +95,9 @@ def test_reasons_explain_the_score(hook_code, config):
 
 def test_launchpad_selector_hits_are_capped(hook_code, config):
     # Feed every selector in the contract as "launchpad verbs"; the cap must
-    # stop them from dominating the score.
+    # stop them from dominating the score. Score the inflated signals directly.
     from scanner.classifier.bytecode import selectors as all_selectors
+    from scanner.classifier.score import score_signals
 
     signals = extract_signals(
         hook_code["fee_hook"],
@@ -108,10 +107,18 @@ def test_launchpad_selector_hits_are_capped(hook_code, config):
         launchpad_selectors=all_selectors(hook_code["fee_hook"]),
     )
     assert len(signals.launchpad_selector_hits) > 3
-    verdict = classify(hook_code["fee_hook"], FEE_HOOK, observed_as_hook=True, config=config)
+    # Score the inflated signals directly to test the cap
+    score, reasons = score_signals(signals, config.score_weights)
     uncapped = config.score_weights["launchpad_selector"] * len(signals.launchpad_selector_hits)
     assert uncapped > config.score_weights["launchpad_selector_cap"]
-    assert verdict.score < 1000
+    # The contribution from selector hits must equal the cap, not the uncapped value
+    cap = config.score_weights["launchpad_selector_cap"]
+    base_score = (
+        config.score_weights["observed_as_hook"]
+        + config.score_weights["references_pool_manager"]
+        + config.score_weights["implements_hook_interface"]
+    )
+    assert score == base_score + cap
 
 
 def test_identity_is_carried_on_the_verdict(hook_code, config):

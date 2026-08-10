@@ -21,6 +21,7 @@ DEFAULT_WEIGHTS: dict[str, int] = {
     "launchpad_selector": 8,
     "launchpad_selector_cap": 24,
     "permissions_inconsistent": -40,
+    "hook_interface_min_callbacks": 8,
 }
 
 
