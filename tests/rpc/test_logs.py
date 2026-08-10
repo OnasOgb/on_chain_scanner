@@ -87,3 +87,63 @@ async def test_empty_range_yields_nothing():
     chunks = [c async for c in iter_logs(client, address="0xpm", topics=["0xt"],
                                          from_block=10, to_block=5)]
     assert chunks == []
+
+
+async def test_initial_span_zero_raises_valueerror():
+    client = FakeClient({})
+    with pytest.raises(ValueError, match="initial_span must be >= 1"):
+        [c async for c in iter_logs(client, address="0xpm", topics=["0xt"],
+                                    from_block=0, to_block=100, initial_span=0)]
+
+
+async def test_non_range_error_propagates():
+    """Non-range RpcError (e.g. 'header not found') should escape iter_logs unchanged."""
+    class FailingClient:
+        async def call(self, method, params):
+            raise RpcError(-32000, "header not found")
+
+    with pytest.raises(RpcError) as exc_info:
+        [c async for c in iter_logs(FailingClient(), address="0xpm", topics=["0xt"],
+                                    from_block=0, to_block=100)]
+    assert exc_info.value.message == "header not found"
+
+
+class FakeClientWithBlockRangeCap:
+    """Serves logs from a dict of block -> count, enforcing a block range cap
+    the way QuickNode Discover tier does."""
+
+    def __init__(self, per_block: dict[int, int], max_range: int = 5):
+        self.per_block = per_block
+        self.max_range = max_range
+        self.calls: list[tuple[int, int]] = []
+
+    async def call(self, method, params):
+        flt = params[0]
+        lo = int(flt["fromBlock"], 16)
+        hi = int(flt["toBlock"], 16)
+        self.calls.append((lo, hi))
+        range_width = hi - lo + 1
+        if range_width > self.max_range:
+            raise RpcError(-32615, f"eth_getLogs is limited to a {self.max_range} range, upgrade from discover plan")
+        return [
+            {"blockNumber": hex(b), "logIndex": hex(i)}
+            for b, n in sorted(self.per_block.items())
+            if lo <= b <= hi
+            for i in range(n)
+        ]
+
+
+async def test_handles_block_range_cap_like_quicknode():
+    """Verify iter_logs tiles correctly under QuickNode's block-range cap."""
+    # 30 blocks with 100 logs each, but max range is 5.
+    # Should split into 6 chunks: [0-4], [5-9], [10-14], [15-19], [20-24], [25-29]
+    client = FakeClientWithBlockRangeCap({b: 100 for b in range(0, 30)}, max_range=5)
+    chunks = [c async for c in iter_logs(client, address="0xpm", topics=["0xt"],
+                                         from_block=0, to_block=29, initial_span=10)]
+    total_logs = sum(len(logs) for _, _, logs in chunks)
+    assert total_logs == 3_000
+    # Verify no gaps or overlaps
+    covered = []
+    for lo, hi, _ in chunks:
+        covered.extend(range(lo, hi + 1))
+    assert covered == list(range(0, 30))
