@@ -1,0 +1,124 @@
+import httpx
+import pytest
+
+from scanner.rpc.client import JsonRpcClient, RpcError
+
+
+def make_client(handler, **kwargs):
+    transport = httpx.MockTransport(handler)
+    return JsonRpcClient("https://rpc.example", transport=transport, max_rps=1000.0, **kwargs)
+
+
+async def test_call_returns_result():
+    def handler(request):
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x2a"})
+
+    async with make_client(handler) as client:
+        assert await client.call("eth_blockNumber", []) == "0x2a"
+
+
+async def test_block_number_decodes_hex():
+    def handler(request):
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x1ecb71e"})
+
+    async with make_client(handler) as client:
+        assert await client.block_number() == 32290590
+
+
+async def test_get_code_returns_bytes():
+    def handler(request):
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x6080"})
+
+    async with make_client(handler) as client:
+        assert await client.get_code("0x" + "11" * 20) == bytes([0x60, 0x80])
+
+
+async def test_get_code_handles_empty_account():
+    def handler(request):
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x"})
+
+    async with make_client(handler) as client:
+        assert await client.get_code("0x" + "11" * 20) == b""
+
+
+async def test_json_rpc_error_raises_rpc_error_with_code():
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={"jsonrpc": "2.0", "id": 1,
+                  "error": {"code": -32615, "message": "eth_getLogs is limited to a 5 range"}},
+        )
+
+    async with make_client(handler) as client:
+        with pytest.raises(RpcError) as excinfo:
+            await client.call("eth_getLogs", [{}])
+        assert excinfo.value.code == -32615
+        assert "5 range" in excinfo.value.message
+
+
+async def test_retries_on_429_then_succeeds():
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            return httpx.Response(429)
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "ok"})
+
+    async with make_client(handler, backoff_base=0.0) as client:
+        assert await client.call("eth_blockNumber", []) == "ok"
+    assert calls["n"] == 3
+
+
+async def test_gives_up_after_max_retries():
+    def handler(request):
+        return httpx.Response(429)
+
+    async with make_client(handler, backoff_base=0.0, max_retries=2) as client:
+        with pytest.raises(httpx.HTTPStatusError):
+            await client.call("eth_blockNumber", [])
+
+
+async def test_413_raises_immediately_without_retrying():
+    """413 is a provider plan limit, not congestion. Retrying wastes budget."""
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        return httpx.Response(413, json={
+            "jsonrpc": "2.0", "id": 1,
+            "error": {"code": -32615, "message": "eth_getLogs is limited to a 5 range"}})
+
+    async with make_client(handler, backoff_base=0.0) as client:
+        with pytest.raises(RpcError):
+            await client.call("eth_getLogs", [{}])
+    assert calls["n"] == 1
+
+
+async def test_sends_a_non_default_user_agent():
+    """The public endpoint returns 403 for urllib's default agent."""
+    seen = {}
+
+    def handler(request):
+        seen["ua"] = request.headers.get("user-agent", "")
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "ok"})
+
+    async with make_client(handler) as client:
+        await client.call("eth_blockNumber", [])
+    assert seen["ua"]
+    assert "python-httpx" not in seen["ua"].lower()
+
+
+async def test_rate_limiter_spaces_out_requests():
+    import time
+
+    def handler(request):
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "ok"})
+
+    transport = httpx.MockTransport(handler)
+    async with JsonRpcClient("https://rpc.example", transport=transport, max_rps=20.0) as client:
+        start = time.monotonic()
+        for _ in range(3):
+            await client.call("eth_blockNumber", [])
+        elapsed = time.monotonic() - start
+    assert elapsed >= 0.10  # two gaps of at least 1/20s
