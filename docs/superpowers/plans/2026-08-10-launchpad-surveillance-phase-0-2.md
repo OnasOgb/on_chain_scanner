@@ -1726,8 +1726,10 @@ async def iter_logs(
 ) -> AsyncIterator[tuple[int, int, list[dict]]]:
     """Yield (chunk_from, chunk_to, logs) in ascending block order, splitting
     any window the provider refuses. Every block in range is covered once."""
+    if initial_span < 1:
+        raise ValueError(f"initial_span must be at least 1 (got {initial_span})")
     lo = from_block
-    span = max(initial_span, 1)
+    span = initial_span
 
     while lo <= to_block:
         hi = min(lo + span - 1, to_block)
@@ -1749,7 +1751,9 @@ async def iter_logs(
         yield lo, hi, logs
         lo = hi + 1
         # Grow back gently so one dense window does not pin the span low.
-        span = min(span * 2, initial_span)
+        # The floor of 1 is load-bearing: a span <= 0 makes hi < lo, which a
+        # provider answers with an empty result, leaving lo unchanged forever.
+        span = max(min(span * 2, initial_span), 1)
 ```
 
 - [ ] **Step 4: Run tests to verify they pass**
