@@ -188,6 +188,10 @@ DEFAULT_WEIGHTS: dict[str, int] = {
     "launchpad_selector": 8,
     "launchpad_selector_cap": 24,
     "permissions_inconsistent": -40,
+    # Minimum IHooks callbacks present to count as implementing the interface.
+    # Lives here, not as a module constant, so Task 11 can calibrate it without
+    # a code change.
+    "hook_interface_min_callbacks": 8,
 }
 
 
@@ -996,8 +1000,6 @@ git commit -m "feat: selector and embedded-address extraction from runtime code"
 
 `tests/classifier/test_score.py`:
 ```python
-from pathlib import Path
-
 import pytest
 
 from scanner.classifier.hookflags import HookFlag
@@ -1094,22 +1096,30 @@ def test_reasons_explain_the_score(hook_code, config):
 
 
 def test_launchpad_selector_hits_are_capped(hook_code, config):
-    # Feed every selector in the contract as "launchpad verbs"; the cap must
-    # stop them from dominating the score.
+    """Feed every selector in the contract as "launchpad verbs" and score it
+    through the real path. This must fail if the min() cap is removed from
+    score_signals — do not route it through classify(), whose config carries
+    an empty launchpad_selectors set and would score zero selector points."""
     from scanner.classifier.bytecode import selectors as all_selectors
+    from scanner.classifier.score import score_signals
 
-    signals = extract_signals(
-        hook_code["fee_hook"],
-        FEE_HOOK,
-        observed_as_hook=True,
+    weights = config.score_weights
+    baseline = extract_signals(
+        hook_code["fee_hook"], FEE_HOOK, observed_as_hook=True,
+        pool_manager=POOL_MANAGER, launchpad_selectors=frozenset(),
+    )
+    inflated = extract_signals(
+        hook_code["fee_hook"], FEE_HOOK, observed_as_hook=True,
         pool_manager=POOL_MANAGER,
         launchpad_selectors=all_selectors(hook_code["fee_hook"]),
     )
-    assert len(signals.launchpad_selector_hits) > 3
-    verdict = classify(hook_code["fee_hook"], FEE_HOOK, observed_as_hook=True, config=config)
-    uncapped = config.score_weights["launchpad_selector"] * len(signals.launchpad_selector_hits)
-    assert uncapped > config.score_weights["launchpad_selector_cap"]
-    assert verdict.score < 1000
+    hits = len(inflated.launchpad_selector_hits)
+    assert hits > 3
+    assert weights["launchpad_selector"] * hits > weights["launchpad_selector_cap"]
+
+    base_score, _ = score_signals(baseline, weights)
+    capped_score, _ = score_signals(inflated, weights)
+    assert capped_score - base_score == weights["launchpad_selector_cap"]
 
 
 def test_identity_is_carried_on_the_verdict(hook_code, config):
@@ -1141,17 +1151,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
-from scanner.classifier.bytecode import (
-    IHOOKS_CALLBACKS,
-    hook_callbacks_present,
-    references,
-    selectors,
-)
+from scanner.classifier.bytecode import hook_callbacks_present, references, selectors
 from scanner.classifier.hookflags import CALLBACK_FOR_FLAG, HookFlag, is_bonding_curve, permissions
 from scanner.classifier.skeleton import Identity, identity
 from scanner.config import Config
-
-_HOOK_INTERFACE_MIN_CALLBACKS = 8
 
 
 class Label(StrEnum):
@@ -1226,7 +1229,7 @@ def score_signals(signals: Signals, weights: dict[str, int]) -> tuple[int, tuple
     if signals.references_pool_manager:
         total += weights["references_pool_manager"]
         reasons.append("references_pool_manager")
-    if signals.hook_callbacks_present >= _HOOK_INTERFACE_MIN_CALLBACKS:
+    if signals.hook_callbacks_present >= weights["hook_interface_min_callbacks"]:
         total += weights["implements_hook_interface"]
         reasons.append(f"implements_hook_interface({signals.hook_callbacks_present}/10)")
     if signals.launchpad_selector_hits:
