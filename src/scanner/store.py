@@ -171,6 +171,33 @@ class Store:
             )
         }
 
+    def identity_groups(self, min_size: int = 2) -> list[tuple[Identity, list[str]]]:
+        """Group contract addresses that share one identity.
+
+        Only groups with at least `min_size` member addresses are returned,
+        ordered by group size descending (largest collisions first), then by
+        identity for a stable tiebreak. This is the collision-group report
+        the design spec calls for under Phase 2 verification: a suspiciously
+        large group -- especially one with a small skeleton length -- is the
+        signature of over-merging (distinct contracts collapsed onto one
+        identity), which is exactly what the strip_metadata truncation bug
+        produced before it was fixed.
+        """
+        rows = self._conn.execute(
+            "SELECT length, digest, address FROM contracts ORDER BY length, digest, address"
+        ).fetchall()
+        groups: dict[tuple[int, str], list[str]] = {}
+        for length, digest, address in rows:
+            groups.setdefault((length, digest), []).append(address)
+        return sorted(
+            (
+                (Identity(length=length, digest=digest), addresses)
+                for (length, digest), addresses in groups.items()
+                if len(addresses) >= min_size
+            ),
+            key=lambda item: (-len(item[1]), item[0].length, item[0].digest),
+        )
+
     def identity_stats(self) -> dict[str, int]:
         contracts = self._conn.execute("SELECT COUNT(*) FROM contracts").fetchone()[0]
         identities = self._conn.execute(

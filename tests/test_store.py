@@ -72,6 +72,43 @@ def test_recording_the_same_pool_twice_does_not_double_count(store):
     assert store.top_hooks_by_pool_count(limit=1) == [("0xhook", 1)]
 
 
+def test_identity_groups_returns_groups_with_more_than_one_member(store):
+    """The collision-group report the design spec calls for: addresses that
+    share an identity, grouped together, so an implausibly large group (or
+    one with a tiny skeleton length) is visible for manual inspection."""
+    store.record_contract("0xaaa", IDENT, 100)
+    store.record_contract("0xbbb", IDENT, 101)
+    store.record_contract("0xccc", OTHER, 102)  # solo, below min_size
+    groups = store.identity_groups()
+    assert groups == [(IDENT, ["0xaaa", "0xbbb"])]
+
+
+def test_identity_groups_orders_by_size_descending(store):
+    big = Identity(length=100, digest="a" * 20)
+    small = Identity(length=200, digest="b" * 20)
+    for addr in ["0x1", "0x2", "0x3"]:
+        store.record_contract(addr, big, 1)
+    for addr in ["0x4", "0x5"]:
+        store.record_contract(addr, small, 1)
+    groups = store.identity_groups()
+    assert [ident for ident, _ in groups] == [big, small]
+    assert [len(addrs) for _, addrs in groups] == [3, 2]
+
+
+def test_identity_groups_respects_min_size(store):
+    store.record_contract("0xaaa", IDENT, 100)
+    store.record_contract("0xbbb", IDENT, 101)
+    store.record_contract("0xccc", IDENT, 102)
+    assert store.identity_groups(min_size=3) == [(IDENT, ["0xaaa", "0xbbb", "0xccc"])]
+    assert store.identity_groups(min_size=4) == []
+
+
+def test_identity_groups_empty_when_no_collisions(store):
+    store.record_contract("0xaaa", IDENT, 100)
+    store.record_contract("0xbbb", OTHER, 101)
+    assert store.identity_groups() == []
+
+
 def test_verdict_round_trips(store):
     from scanner.classifier.score import Signals, Verdict
     from scanner.classifier.hookflags import HookFlag
