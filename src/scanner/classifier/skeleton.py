@@ -32,13 +32,25 @@ class Identity:
 
 def strip_metadata(code: bytes) -> bytes:
     """Drop Solidity's trailing CBOR metadata, whose last two bytes hold its
-    length. It embeds a hash of the source, so it changes when a comment does."""
+    length. It embeds a hash of the source, so it changes when a comment does.
+
+    Only strips when the candidate region actually starts with a CBOR map
+    header -- a length field that merely satisfies the bounds check is not
+    sufficient, since arbitrary trailing bytes (e.g. an appended hash with no
+    CBOR envelope) can coincidentally produce an in-range length. Standard
+    solc metadata is a CBOR map with 1-4 entries (ipfs/bzzr1 hash, optional
+    solc version, optional experimental flag), so its header byte is always
+    0xa1-0xa4.
+    """
     if len(code) < 2:
         return code
     length = int.from_bytes(code[-2:], "big")
-    if 0 < length <= len(code) - 2:
-        return code[: -(length + 2)]
-    return code
+    if not (0 < length <= len(code) - 2):
+        return code
+    candidate_start = len(code) - length - 2
+    if code[candidate_start] not in range(0xA1, 0xA5):  # CBOR map, 1-4 entries
+        return code
+    return code[:candidate_start]
 
 
 def skeleton(code: bytes) -> bytes:
