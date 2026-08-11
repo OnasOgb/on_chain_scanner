@@ -37,11 +37,12 @@ cp .env.example .env
 ## Usage
 
 ```
-python -m scanner backfill    # scan Initialize logs from genesis to head
-python -m scanner calibrate   # run the Phase 2 gate; exits 1 on failure
+uv run python -m scanner --db <path> backfill    # scan Initialize logs from genesis to head
+uv run python -m scanner --db <path> calibrate   # run the Phase 2 gate; exits 1 on failure
 ```
 
-Both commands accept `--db <path>`, defaulting to `scanner.db`.
+`--db` is a top-level option (it must precede the subcommand) and defaults
+to `scanner.db` if omitted.
 
 ## Tests
 
