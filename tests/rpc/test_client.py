@@ -1,4 +1,5 @@
 import asyncio
+import ssl
 
 import httpx
 import pytest
@@ -70,6 +71,23 @@ async def test_retries_on_429_then_succeeds():
     async with make_client(handler, backoff_base=0.0) as client:
         assert await client.call("eth_blockNumber", []) == "ok"
     assert calls["n"] == 3
+
+
+async def test_retries_on_ssl_error_then_succeeds():
+    """ssl.SSLError derives from OSError, not httpx.TransportError, so it
+    needs its own clause in the retry predicate. This crashed a real
+    backfill run against the public RPC endpoint mid-execution."""
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        if calls["n"] < 2:
+            raise ssl.SSLError("EOF occurred in violation of protocol")
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "ok"})
+
+    async with make_client(handler, backoff_base=0.0) as client:
+        assert await client.call("eth_blockNumber", []) == "ok"
+    assert calls["n"] == 2
 
 
 async def test_gives_up_after_max_retries():

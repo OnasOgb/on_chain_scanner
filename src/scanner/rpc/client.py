@@ -9,6 +9,7 @@ permanent and must not be retried.
 from __future__ import annotations
 
 import asyncio
+import ssl
 import time
 from typing import Any, Self
 
@@ -78,7 +79,7 @@ class JsonRpcClient:
             await self._throttle()
             try:
                 response = await self._client.post(self._url, json=payload)
-            except (httpx.TimeoutException, httpx.TransportError) as exc:
+            except (httpx.TimeoutException, httpx.TransportError, ssl.SSLError) as exc:
                 last_error = exc
                 await asyncio.sleep(self._backoff_base * (attempt + 1))
                 continue
