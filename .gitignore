@@ -61,6 +61,11 @@ local_settings.py
 db.sqlite3
 db.sqlite3-journal
 
+# scanner runtime database (real backfill data, not source)
+scanner.db
+scanner.db-wal
+scanner.db-shm
+
 # Flask stuff:
 instance/
 .webassets-cache
