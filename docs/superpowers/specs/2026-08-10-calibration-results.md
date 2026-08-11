@@ -77,12 +77,25 @@ GATE: PASS
 10/10 of the top hooks by pool count — the known-good launchpads by
 construction — were recovered as CANDIDATE or LAUNCHPAD. Exit code 0.
 
-Two of these addresses (`0x14bcc18f…`, `0x75a54357…`, `0x441f773b…`) are
-fixture contracts captured during design (`distinct`, `curve_hook`, `pair_a`
-respectively) — seeing them reappear at the top of a real production ranking,
-independently derived from 336k live pool events rather than the sample used
-to pick them, is a second, independent confirmation that the classifier's
-signals generalize beyond the five hand-picked fixtures.
+**Four of these ten addresses are fixture contracts captured during design:**
+`0x4e346895…` (`fee_hook`, rank #1), `0x14bcc18f…` (`distinct`, rank #6),
+`0x75a54357…` (`curve_hook`, rank #7), `0x441f773b…` (`pair_a`, rank #10).
+This is not independent confirmation of anything — per Task 2's own design
+notes, these fixtures were deliberately chosen *because* they were the
+largest launchpads by pool count on this chain at the time, and the
+starting weights were dry-run tuned against exactly these five contracts.
+Since pool counts only grow, four of five fixtures reappearing near the top
+of a larger later ranking is close to guaranteed by construction, not
+evidence the classifier generalizes. (The fifth fixture, `pair_b`, shares
+`pair_a`'s skeleton identity by design but is ranked separately by address
+and falls outside the top 10 on its own pool count.)
+
+The genuine out-of-sample recall evidence is the other **six** top-10
+hooks, which are not fixtures and were never seen during design:
+`0x48b8f6ad…`, `0x745d7176…`, `0x5cf8e499…`, `0xefe66981…`, `0x8aa375f7…`,
+`0xbffe76cc…`. All six were recovered as CANDIDATE or LAUNCHPAD without the
+classifier ever having been tuned against them — that is the real signal
+this gate provides.
 
 ## Operational findings from running this at real scale
 
