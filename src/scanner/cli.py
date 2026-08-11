@@ -45,7 +45,7 @@ def _calibrate(config: Config) -> int:
     store = Store(config.db_path)
     store.create_schema()
     try:
-        report = build_report(store, config, limit=10)
+        report = build_report(store, limit=10)
         print(format_report(report))
         return 0 if report_passes(report) else 1
     finally:

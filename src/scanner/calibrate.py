@@ -10,10 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from scanner.classifier.score import Label
-from scanner.config import Config
 from scanner.store import Store
 
-_ACCEPTED = frozenset({str(Label.LAUNCHPAD), str(Label.CANDIDATE)})
+_ACCEPTED = frozenset({Label.LAUNCHPAD, Label.CANDIDATE})
 
 
 @dataclass(frozen=True)
@@ -27,7 +26,7 @@ class CalibrationReport:
     label_counts: dict[str, int]
 
 
-def build_report(store: Store, config: Config, limit: int = 10) -> CalibrationReport:
+def build_report(store: Store, limit: int = 10) -> CalibrationReport:
     top_hooks = store.top_hooks_by_pool_count(limit=limit)
     recovered: list[str] = []
     missed: list[str] = []
