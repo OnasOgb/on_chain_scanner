@@ -139,7 +139,7 @@ def test_label_for_address_joins_contract_to_identity(store):
     )
     store.record_contract("0xABC", IDENT, 100)
     store.record_verdict(Verdict(IDENT, Label.LAUNCHPAD, 110, signals, ()))
-    assert store.label_for_address("0xabc") == "LAUNCHPAD"
+    assert store.label_for_address("0xabc") == Label.LAUNCHPAD
     assert store.label_for_address("0xnothere") is None
 
 

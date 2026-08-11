@@ -154,14 +154,14 @@ class Store:
             )
         ]
 
-    def label_for_address(self, address: str) -> str | None:
+    def label_for_address(self, address: str) -> Label | None:
         row = self._conn.execute(
             "SELECT i.label FROM contracts c "
             "JOIN identities i ON i.length = c.length AND i.digest = c.digest "
             "WHERE c.address = ?",
             (address.lower(),),
         ).fetchone()
-        return row[0] if row else None
+        return Label(row[0]) if row else None
 
     def label_counts(self) -> dict[str, int]:
         return {
