@@ -38,7 +38,7 @@ def _require(name: str) -> str:
 class Config:
     public_rpc: str
     quicknode_https: str
-    db_path: Path
+    db_path: Path | str
     pool_manager: str = POOL_MANAGER
     initialize_topic: str = INITIALIZE_TOPIC
     launchpad_threshold: int = 60
@@ -47,10 +47,14 @@ class Config:
     score_weights: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_WEIGHTS))
 
     @classmethod
-    def load(cls, db_path: Path | None = None) -> Config:
+    def load(cls, db_path: Path | str | None = None) -> Config:
         load_dotenv()
+        if db_path is None:
+            db_path = Path("scanner.db")
+        elif isinstance(db_path, str) and not db_path.startswith("postgresql://"):
+            db_path = Path(db_path)
         return cls(
             public_rpc=_require("PUBLIC_RPC"),
             quicknode_https=_require("QUICKNODE_HTTPS"),
-            db_path=db_path or Path("scanner.db"),
+            db_path=db_path,
         )

@@ -54,7 +54,7 @@ def _calibrate(config: Config) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="scanner")
-    parser.add_argument("--db", type=Path, default=None)
+    parser.add_argument("--db", default=None, help="SQLite path or PostgreSQL connection string")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("backfill", help="scan Initialize logs from genesis to head")
     sub.add_parser("calibrate", help="run the Phase 2 gate; exit 1 on failure")
