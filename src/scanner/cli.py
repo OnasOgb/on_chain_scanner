@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 from pathlib import Path
 
@@ -54,7 +55,11 @@ def _calibrate(config: Config) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="scanner")
-    parser.add_argument("--db", default=None, help="SQLite path or PostgreSQL connection string")
+    parser.add_argument(
+        "--db",
+        default=os.getenv("DATABASE_URL"),
+        help="SQLite path or PostgreSQL connection string (defaults to DATABASE_URL env var)",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("backfill", help="scan Initialize logs from genesis to head")
     sub.add_parser("calibrate", help="run the Phase 2 gate; exit 1 on failure")
