@@ -10,7 +10,10 @@ ZERO = "0x" + "00" * 20
 CURVE_HOOK = "0x75a54357d9c78a2db19004a5fdc76c50f9242aec"
 
 
-def make_log(pool_id, currency0, currency1, hooks, block_number, fee=3000, tick_spacing=60):
+def make_log(
+    pool_id, currency0, currency1, hooks, block_number, fee=3000, tick_spacing=60,
+    tx_hash=None,
+):
     """Build an Initialize log the way PoolManager emits it: three indexed
     topics, then five 32-byte data words."""
     def word(value: int) -> str:
@@ -23,7 +26,7 @@ def make_log(pool_id, currency0, currency1, hooks, block_number, fee=3000, tick_
         + word(0)  # sqrtPriceX96
         + word(0)  # tick
     )
-    return {
+    log = {
         "topics": [
             "0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438",
             pool_id,
@@ -33,6 +36,9 @@ def make_log(pool_id, currency0, currency1, hooks, block_number, fee=3000, tick_
         "data": "0x" + data,
         "blockNumber": hex(block_number),
     }
+    if tx_hash:
+        log["transactionHash"] = tx_hash
+    return log
 
 
 def test_parse_initialize_extracts_all_fields():
@@ -46,7 +52,14 @@ def test_parse_initialize_extracts_all_fields():
         tick_spacing=60,
         hooks=CURVE_HOOK,
         block_number=500,
+        tx_hash="",
     )
+
+
+def test_parse_initialize_keeps_transaction_hash():
+    tx = "0x" + "ab" * 32
+    log = make_log("0x" + "cd" * 32, ZERO, "0x" + "11" * 20, CURVE_HOOK, 500, tx_hash=tx)
+    assert parse_initialize(log).tx_hash == tx
 
 
 def test_parse_initialize_handles_hookless_pool():
@@ -157,6 +170,50 @@ async def test_backfill_resumes_from_the_cursor(store, config, hook_code):
         store=store, config=config, head=100,
     )
     assert stats["pools"] == 1  # only the block-50 log is at/after the cursor
+
+
+async def test_backfill_writes_tx_hash_and_deployer(store, config):
+    tx = "0x" + "11" * 32
+    deployer = "0x" + "aa" * 20
+    token = "0x" + "22" * 20
+    from scanner.tokens import NAME_SELECTOR, SYMBOL_SELECTOR, decode_abi_string
+
+    def abi_string(text: str) -> bytes:
+        raw = text.encode()
+        pad = (32 - len(raw) % 32) % 32
+        return (32).to_bytes(32, "big") + len(raw).to_bytes(32, "big") + raw + b"\x00" * pad
+
+    class Client(FakeCodeClient):
+        def __init__(self):
+            super().__init__({})
+            self.tx_calls = 0
+
+        async def get_transaction(self, tx_hash):
+            self.tx_calls += 1
+            assert tx_hash == tx
+            return {"from": deployer}
+
+        async def eth_call(self, to, data, block="latest"):
+            if data == NAME_SELECTOR:
+                return abi_string("USD Coin")
+            if data == SYMBOL_SELECTOR:
+                return abi_string("USDC")
+            return b""
+
+    logs = [make_log("0x" + "01" * 32, ZERO, token, ZERO, 10, tx_hash=tx)]
+    client = Client()
+    await run_backfill(
+        logs_client=FakeLogsClient(logs), code_client=client,
+        store=store, config=config, head=100,
+    )
+    assert client.tx_calls == 1
+    columns, rows = store.table_rows("pools", limit=10, offset=0)
+    row = dict(zip(columns, rows[0]))
+    assert row["tx_hash"] == tx
+    assert row["deployer"] == deployer
+    assert store.known_token(ZERO)
+    assert store.known_token(token.lower())
+    assert decode_abi_string(abi_string("USDC")) == "USDC"
 
 
 async def test_backfill_collapses_two_addresses_onto_one_identity(store, config, hook_code):

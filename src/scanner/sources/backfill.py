@@ -15,8 +15,10 @@ from typing import Any, Protocol
 from scanner.classifier.score import classify
 from scanner.classifier.skeleton import identity
 from scanner.config import Config
+from scanner.rpc.client import RpcError
 from scanner.rpc.logs import iter_logs
 from scanner.store import Store
+from scanner.tokens import fetch_token_meta
 
 ZERO_ADDRESS = "0x" + "00" * 20
 _CURSOR = "backfill"
@@ -38,6 +40,7 @@ class InitializeEvent:
     tick_spacing: int
     hooks: str
     block_number: int
+    tx_hash: str = ""
 
 
 def _word(data: str, index: int) -> str:
@@ -66,6 +69,7 @@ def parse_initialize(log: dict[str, Any]) -> InitializeEvent:
         tick_spacing=_as_int24(_word(data, 1)),
         hooks=_as_address(_word(data, 2)),
         block_number=int(log["blockNumber"], 16),
+        tx_hash=(log.get("transactionHash") or "").lower(),
     )
 
 
@@ -94,11 +98,25 @@ async def run_backfill(
     ):
         for log in logs:
             event = parse_initialize(log)
+            deployer = ""
+            if event.tx_hash and hasattr(code_client, "get_transaction"):
+                try:
+                    tx = await code_client.get_transaction(event.tx_hash)
+                    deployer = (tx.get("from") or "").lower()
+                except RpcError:
+                    deployer = ""
             store.record_pool(
                 event.pool_id, event.hooks, event.currency0, event.currency1,
-                event.block_number,
+                event.block_number, deployer=deployer or None, tx_hash=event.tx_hash or None,
             )
             pools += 1
+
+            if hasattr(code_client, "eth_call"):
+                for currency in (event.currency0, event.currency1):
+                    if store.known_token(currency):
+                        continue
+                    name, symbol, ok = await fetch_token_meta(code_client, currency)
+                    store.upsert_token(currency, name, symbol, ok)
 
             if event.hooks == ZERO_ADDRESS or store.known_contract(event.hooks):
                 continue

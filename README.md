@@ -17,6 +17,12 @@ or ABI metadata.
   Scans PoolManager's `Initialize` event from genesis to head to reconstruct
   every pool and hook that has ever existed, classifying each distinct hook
   identity exactly once and persisting results to SQLite (`scanner.store`).
+  New pools also store `tx_hash`, Initialize `tx.from` as `deployer`, and
+  ERC-20 name/symbol for unseen currencies.
+- **`scanner.sources.enrich`** — resumable historical backfill for deployer
+  (`eth_getTransactionByHash.from`), distinct token name/symbol, and a
+  sampled chain clock used to estimate `created_at`. Deployer fetches are
+  pipelined against QuickNode (~25 rps) with batched DB upserts.
 - **`scanner.calibrate`** — the Phase 2 gate: checks whether the classifier
   recovers the hooks with the most pools (a free labelled corpus — the
   highest-pool-count hooks are known-good launchpads). Fails loudly if the
@@ -38,6 +44,7 @@ cp .env.example .env
 
 ```
 uv run python -m scanner backfill    # scan Initialize logs from genesis to head
+uv run python -m scanner enrich      # deployer, token name/symbol, created-at clock (resumable; TTY progress bar)
 uv run python -m scanner calibrate   # run the Phase 2 gate; exits 1 on failure
 uv run python -m scanner dashboard   # serve a read-only data browser (requires: uv pip install -e '.[dashboard]')
 ```
@@ -47,7 +54,14 @@ different database, pass `--db <path>` explicitly. Without `DATABASE_URL` or `--
 it defaults to local SQLite (`scanner.db`).
 
 The `dashboard` command serves a read-only browser UI on `http://127.0.0.1:8000` by default.
-Use `--port <port>` to serve on a different port:
+Paging, sorting, and tab switches show a loading overlay instead of freezing on the previous page.
+It reads `DATABASE_URL` from `.env` the same way `backfill`/`calibrate`/`enrich` do. Tables can be
+filtered in the UI (search including token symbol/name and deployer, label/score,
+created-from/to block) and sorted by clicking a column header. Pool `created_at` is
+estimated from sampled block time (`genesis_unix + block_number * block_ms / 1000`)
+and shown as UTC ISO plus local time. Hex values are shortened; click to copy.
+`deployer` / token metadata stay `—` until `scanner enrich` (or a later `backfill`)
+fills them. Use `--port <port>` to serve on a different port:
 
 ```
 uv run python -m scanner dashboard --port 9000

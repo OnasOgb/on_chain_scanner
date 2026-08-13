@@ -2,8 +2,8 @@
 
 ## Purpose
 
-A minimal, read-only web dashboard that displays the scanner's four
-datasets — `contracts`, `identities`, `pools`, `cursors` — as browsable
+A minimal, read-only web dashboard that displays the scanner's datasets —
+`contracts`, `identities`, `pools`, `tokens`, `cursors` — as browsable
 tables with their schemas, running on localhost. It gives a fast way to
 inspect real scan results without writing ad-hoc SQL.
 
@@ -37,7 +37,7 @@ irrelevant to browsing already-collected data. Instead it resolves
 ### `src/scanner/store.py` — 4 new generic methods on `Store`
 
 Table names are validated against a fixed allowlist
-(`{"contracts", "identities", "pools", "cursors"}`) before being
+(`{"contracts", "identities", "pools", "tokens", "cursors"}`) before being
 interpolated into SQL, since table identifiers can't be parameterized
 with placeholders. This is the only place table names cross into raw
 SQL.
@@ -66,7 +66,16 @@ All four raise `ValueError` if `table` isn't in the allowlist.
 - `GET /api/tables/{table}/rows?limit=50&offset=0` →
   `{"columns": [...], "rows": [...], "total": int}`. Returns HTTP 404
   (via `HTTPException`) for a table not in the allowlist. `limit` is
-  capped at 200 to keep responses small.
+  capped at 200 to keep responses small. Optional filters (ignored when
+  they do not apply to the table):
+  - `q` — case-insensitive substring search over text columns
+  - `from_block` / `to_block` — creation proxy on `contracts.first_seen_block`
+    or `pools.block_number` (there is no `created_at` timestamp)
+  - `label`, `min_score`, `max_score`, `bonding_curve` — identities only
+  Default sort is newest-first on block columns (`first_seen_block` /
+  `block_number` DESC), score DESC on identities. Optional `sort` (allowlisted
+  column) + `order=asc|desc` override that; the response echoes the applied
+  `sort`/`order`. Clicking a column header in the UI toggles direction.
 - Serves `static/index.html` at `/`.
 
 ### `src/scanner/dashboard/static/index.html`
@@ -76,9 +85,17 @@ Single page, no build step. Plain HTML/CSS/JS:
 - On load, fetches `/api/tables` and renders one tab per table plus a
   schema summary (column name/type) above the row viewer.
 - Clicking a tab fetches `/api/tables/{table}/rows?limit=50&offset=0`
-  and renders the rows as an HTML `<table>`.
+  and renders the rows as an HTML `<table>`. Hex addresses/ids are
+  shortened; click copies the full value. The table sits in a
+  full-width wrapper so the page itself does not force horizontal
+  scroll.
+- Pools display `factory` (PoolManager), `deployer` (Initialize tx sender),
+  token symbol/name, and estimated `created_at`. Historical deployer/token
+  fields stay blank until `scanner enrich` catches up.
 - Prev/Next buttons adjust `offset` by `limit` and re-fetch; buttons
-  disable at the start/end based on `total`.
+  disable at the start/end based on `total`, and during in-flight loads.
+  The table shows a Loading overlay instead of freezing on the previous
+  page; stale responses from rapid clicks are ignored.
 
 ### `src/scanner/cli.py`
 

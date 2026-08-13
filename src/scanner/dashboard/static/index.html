@@ -2,38 +2,111 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scanner Dashboard</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 2rem; color: #1a1a1a; }
-  h1 { font-size: 1.25rem; }
-  .tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 1rem; color: #1a1a1a; background: #fff; max-width: 100%; overflow-x: hidden; }
+  h1 { font-size: 1.25rem; margin: 0 0 0.75rem; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
   .tab { padding: 0.4rem 0.8rem; border: 1px solid #ccc; border-radius: 4px; background: #f5f5f5; cursor: pointer; }
   .tab.active { background: #1a1a1a; color: #fff; }
-  .schema { font-size: 0.85rem; color: #555; margin-bottom: 0.75rem; }
-  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
-  th, td { border: 1px solid #ddd; padding: 0.35rem 0.6rem; text-align: left; white-space: nowrap; }
-  th { background: #f0f0f0; }
-  .pager { margin-top: 0.75rem; display: flex; gap: 0.5rem; align-items: center; }
+  .schema { font-size: 0.85rem; color: #555; margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+  .hint { font-size: 0.8rem; color: #777; margin: 0 0 0.75rem; }
+  .filters { display: flex; flex-wrap: wrap; gap: 0.6rem 0.75rem; align-items: end; margin-bottom: 0.9rem; }
+  .filters label { display: flex; flex-direction: column; font-size: 0.75rem; color: #555; gap: 0.2rem; flex: 1 1 10rem; max-width: 18rem; }
+  .filters input, .filters select { padding: 0.35rem 0.5rem; width: 100%; border: 1px solid #ccc; border-radius: 4px; }
+  .filters .actions { display: flex; gap: 0.4rem; }
+  .table-wrap { position: relative; width: 100%; min-height: 10rem; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid #eee; border-radius: 4px; }
+  .table-wrap.loading table { opacity: 0.4; pointer-events: none; }
+  .loading-mask {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    background: rgba(255, 255, 255, 0.72);
+    font-size: 0.9rem;
+    color: #444;
+  }
+  .table-wrap.loading .loading-mask { display: flex; }
+  .spinner {
+    width: 1.05rem;
+    height: 1.05rem;
+    border: 2px solid #ccc;
+    border-top-color: #1a1a1a;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .error-banner { color: #a40000; font-size: 0.85rem; margin: 0.4rem 0 0; }
+  table { border-collapse: collapse; width: 100%; min-width: 100%; font-size: 0.85rem; }
+  th, td { border-bottom: 1px solid #eee; padding: 0.4rem 0.5rem; text-align: left; vertical-align: top; }
+  th { background: #f0f0f0; position: sticky; top: 0; }
+  th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+  th.sortable:hover { background: #e6e6e6; }
+  th.sorted { background: #ddd; }
+  th .arrow { margin-left: 0.25rem; font-size: 0.75rem; color: #555; }
+  td.hex { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; cursor: pointer; white-space: nowrap; }
+  td.hex:hover { text-decoration: underline; }
+  td.empty { color: #999; }
+  .pager { margin-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
   button { padding: 0.3rem 0.7rem; cursor: pointer; }
   button:disabled { cursor: default; opacity: 0.5; }
+  .toast { position: fixed; bottom: 1rem; right: 1rem; background: #1a1a1a; color: #fff; padding: 0.4rem 0.7rem; border-radius: 4px; font-size: 0.8rem; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 720px) {
+    body { margin: 0.75rem; }
+    table { font-size: 0.8rem; }
+    th, td { padding: 0.35rem 0.4rem; }
+  }
 </style>
 </head>
 <body>
 <h1>Scanner Dashboard</h1>
 <div class="tabs" id="tabs"></div>
 <div class="schema" id="schema"></div>
-<div id="table-container"></div>
-<div class="pager">
-  <button id="prev">Prev</button>
-  <span id="pageinfo"></span>
-  <button id="next">Next</button>
+<p class="hint" id="hint"></p>
+<form class="filters" id="filters"></form>
+<div class="table-wrap" id="table-wrap" aria-busy="false">
+  <div class="loading-mask" id="loading-mask">
+    <span class="spinner" aria-hidden="true"></span>
+    <span>Loading…</span>
+  </div>
+  <div id="table-container"></div>
 </div>
+<p class="error-banner" id="error-banner" hidden></p>
+<div class="pager" id="pager">
+  <button id="prev" type="button">Prev</button>
+  <span id="pageinfo"></span>
+  <button id="next" type="button">Next</button>
+</div>
+<div class="toast" id="toast">Copied</div>
 
 <script>
 const LIMIT = 50;
+const HINTS = {
+  contracts: "Created = first_seen_block (no wall-clock timestamp in the DB). Click a hex value to copy.",
+  identities: "Identities have no created-at; filter by label / score / bonding curve. Click a hex value to copy.",
+  pools: "factory is Uniswap V4 PoolManager. deployer is the Initialize tx sender. created_at is estimated from sampled block time. Empty fields show — until enrich catches up. Click a hex value to copy.",
+  tokens: "ERC-20 name/symbol. ok=0 means eth_call failed or the token is non-standard. Click a hex value to copy.",
+  cursors: "Backfill / enrich progress.",
+};
+const COLUMN_ORDER = {
+  pools: ["pool_id", "hook", "factory", "deployer", "token0_symbol", "token0_name", "token1_symbol", "token1_name", "currency0", "currency1", "block_number", "created_at"],
+};
 let tables = [];
 let current = null;
 let offset = 0;
+let filters = {};
+let sortCol = null;
+let sortDir = null;
+let loadSeq = 0;
+let loadAbort = null;
+let lastTotal = 0;
+let loading = false;
 
 async function loadTables() {
   const resp = await fetch('/api/tables');
@@ -42,6 +115,7 @@ async function loadTables() {
   tabsEl.innerHTML = '';
   tables.forEach(t => {
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'tab';
     btn.textContent = t.name;
     btn.id = 'tab-' + t.name;
@@ -53,22 +127,213 @@ async function loadTables() {
   }
 }
 
+function field(label, html) {
+  return `<label>${label}${html}</label>`;
+}
+
+function renderFilters(name) {
+  const form = document.getElementById('filters');
+  let extra = '';
+  if (name === 'contracts' || name === 'pools') {
+    extra = `
+      ${field('Created from block', '<input name="from_block" type="number" min="0" placeholder="e.g. 30000000">')}
+      ${field('Created to block', '<input name="to_block" type="number" min="0" placeholder="e.g. 33690000">')}
+    `;
+  }
+  if (name === 'identities') {
+    extra = `
+      ${field('Label', `<select name="label">
+        <option value="">All</option>
+        <option value="LAUNCHPAD">LAUNCHPAD</option>
+        <option value="CANDIDATE">CANDIDATE</option>
+        <option value="IGNORE">IGNORE</option>
+      </select>`)}
+      ${field('Min score', '<input name="min_score" type="number" placeholder="e.g. 60">')}
+      ${field('Max score', '<input name="max_score" type="number" placeholder="e.g. 120">')}
+      ${field('Bonding curve', `<select name="bonding_curve">
+        <option value="">All</option>
+        <option value="1">Yes</option>
+        <option value="0">No</option>
+      </select>`)}
+    `;
+  }
+  const searchPlaceholder = {
+    contracts: 'address or digest',
+    identities: 'digest, label, or reasons',
+    pools: 'hook, token symbol/name, deployer, factory, or pool id',
+    tokens: 'address, name, or symbol',
+    cursors: 'cursor name',
+  }[name] || 'search';
+  form.innerHTML = `
+    ${field('Search', `<input name="q" type="search" placeholder="${searchPlaceholder}">`)}
+    ${extra}
+    <div class="actions">
+      <button type="submit">Apply</button>
+      <button type="reset">Clear</button>
+    </div>
+  `;
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    filters = readFilters(form);
+    offset = 0;
+    loadRows();
+  };
+  form.onreset = () => {
+    setTimeout(() => {
+      filters = {};
+      offset = 0;
+      loadRows();
+    }, 0);
+  };
+}
+
+function readFilters(form) {
+  const data = new FormData(form);
+  const out = {};
+  for (const [key, value] of data.entries()) {
+    const v = String(value).trim();
+    if (v !== '') out[key] = v;
+  }
+  return out;
+}
+
 function selectTable(name) {
+  const switching = current !== name;
   current = name;
   offset = 0;
+  filters = {};
+  sortCol = null;
+  sortDir = null;
+  lastTotal = 0;
   document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
   document.getElementById('tab-' + name).classList.add('active');
   const table = tables.find(t => t.name === name);
   document.getElementById('schema').textContent =
     'columns: ' + table.columns.map(c => c.name + ' (' + c.type + ')').join(', ');
+  document.getElementById('hint').textContent = HINTS[name] || '';
+  renderFilters(name);
+  if (switching) {
+    document.getElementById('table-container').innerHTML = '';
+    document.getElementById('pageinfo').textContent = 'Loading…';
+  }
   loadRows();
 }
 
+function orderColumns(columns, rows) {
+  const pref = COLUMN_ORDER[current];
+  if (!pref) return { columns, rows };
+  const present = pref.filter(c => columns.includes(c));
+  const rest = columns.filter(c => !pref.includes(c));
+  const ordered = present.concat(rest);
+  const idx = ordered.map(c => columns.indexOf(c));
+  return { columns: ordered, rows: rows.map(row => idx.map(i => row[i])) };
+}
+
+function setLoading(on) {
+  loading = on;
+  const wrap = document.getElementById('table-wrap');
+  wrap.classList.toggle('loading', on);
+  wrap.setAttribute('aria-busy', on ? 'true' : 'false');
+  document.getElementById('prev').disabled = on || offset === 0;
+  document.getElementById('next').disabled = on || (lastTotal > 0 && offset + LIMIT >= lastTotal);
+  if (on) {
+    const info = document.getElementById('pageinfo');
+    const currentText = info.textContent || '';
+    if (!currentText || currentText === '—' || currentText.startsWith('Loading')) {
+      info.textContent = 'Loading…';
+    } else if (!currentText.endsWith(' · loading')) {
+      info.textContent = currentText.replace(/ · loading$/, '') + ' · loading';
+    }
+  }
+}
+
+function showError(message) {
+  const el = document.getElementById('error-banner');
+  if (!message) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  el.hidden = false;
+  el.textContent = message;
+}
+
 async function loadRows() {
-  const resp = await fetch(`/api/tables/${current}/rows?limit=${LIMIT}&offset=${offset}`);
-  const data = await resp.json();
-  renderTable(data.columns, data.rows);
-  renderPager(data.total);
+  const seq = ++loadSeq;
+  if (loadAbort) loadAbort.abort();
+  loadAbort = new AbortController();
+  const table = current;
+  const pageOffset = offset;
+  showError('');
+  setLoading(true);
+  const params = new URLSearchParams({ limit: String(LIMIT), offset: String(pageOffset) });
+  Object.entries(filters).forEach(([k, v]) => params.set(k, v));
+  if (sortCol) {
+    params.set('sort', sortCol);
+    params.set('order', sortDir || 'desc');
+  }
+  try {
+    const resp = await fetch(`/api/tables/${table}/rows?${params}`, { signal: loadAbort.signal });
+    if (seq !== loadSeq || current !== table) return;
+    if (!resp.ok) {
+      throw new Error(`Request failed (${resp.status})`);
+    }
+    const data = await resp.json();
+    if (seq !== loadSeq || current !== table) return;
+    if (data.sort) sortCol = data.sort;
+    if (data.order) sortDir = data.order;
+    lastTotal = data.total || 0;
+    const ordered = orderColumns(data.columns, data.rows);
+    renderTable(ordered.columns, ordered.rows);
+    renderPager(lastTotal);
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    if (seq !== loadSeq || current !== table) return;
+    showError(err && err.message ? err.message : 'Failed to load rows');
+    document.getElementById('pageinfo').textContent = 'Failed to load';
+  } finally {
+    if (seq === loadSeq) setLoading(false);
+  }
+}
+
+function setSort(col) {
+  if (loading) return;
+  if (sortCol === col) {
+    sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    sortCol = col;
+    sortDir = 'desc';
+  }
+  offset = 0;
+  loadRows();
+}
+
+function isHex(value) {
+  return /^0x[0-9a-fA-F]{8,}$/.test(String(value));
+}
+
+function shortHex(value) {
+  const s = String(value);
+  if (s.length <= 14) return s;
+  if (/^0x[0-9a-fA-F]{40}$/.test(s)) return s.slice(0, 6) + '…' + s.slice(-4);
+  if (/^0x[0-9a-fA-F]{64}$/.test(s)) return s.slice(0, 8) + '…' + s.slice(-6);
+  return s.slice(0, 8) + '…' + s.slice(-4);
+}
+
+function showToast(text) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 1200);
+}
+
+function copyValue(value) {
+  const text = String(value);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showToast('Copied')).catch(() => {});
+    return;
+  }
+  showToast('Copied');
 }
 
 function renderTable(columns, rows) {
@@ -78,7 +343,15 @@ function renderTable(columns, rows) {
   const headRow = document.createElement('tr');
   columns.forEach(c => {
     const th = document.createElement('th');
-    th.textContent = c;
+    th.className = 'sortable' + (c === sortCol ? ' sorted' : '');
+    th.onclick = () => setSort(c);
+    th.appendChild(document.createTextNode(c));
+    if (c === sortCol) {
+      const arrow = document.createElement('span');
+      arrow.className = 'arrow';
+      arrow.textContent = sortDir === 'asc' ? '▲' : '▼';
+      th.appendChild(arrow);
+    }
     headRow.appendChild(th);
   });
   thead.appendChild(headRow);
@@ -86,9 +359,24 @@ function renderTable(columns, rows) {
   const tbody = document.createElement('tbody');
   rows.forEach(row => {
     const tr = document.createElement('tr');
-    row.forEach(value => {
+    row.forEach((value, i) => {
       const td = document.createElement('td');
-      td.textContent = value;
+      const raw = value == null ? '' : String(value);
+      if (raw === '') {
+        td.className = 'empty';
+        td.textContent = '—';
+      } else if (isHex(raw)) {
+        td.className = 'hex';
+        td.title = raw + ' (click to copy)';
+        td.textContent = shortHex(raw);
+        td.onclick = () => copyValue(raw);
+      } else if (columns[i] === 'created_at') {
+        const local = new Date(raw);
+        td.title = Number.isNaN(local.getTime()) ? raw : local.toString();
+        td.textContent = Number.isNaN(local.getTime()) ? raw : raw + ' · ' + local.toLocaleString();
+      } else {
+        td.textContent = raw;
+      }
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
@@ -99,18 +387,21 @@ function renderTable(columns, rows) {
 }
 
 function renderPager(total) {
+  lastTotal = total;
   const pageStart = total === 0 ? 0 : offset + 1;
   const pageEnd = Math.min(offset + LIMIT, total);
   document.getElementById('pageinfo').textContent = `${pageStart}-${pageEnd} of ${total}`;
-  document.getElementById('prev').disabled = offset === 0;
-  document.getElementById('next').disabled = offset + LIMIT >= total;
+  document.getElementById('prev').disabled = loading || offset === 0;
+  document.getElementById('next').disabled = loading || offset + LIMIT >= total;
 }
 
 document.getElementById('prev').onclick = () => {
+  if (loading || offset === 0) return;
   offset = Math.max(0, offset - LIMIT);
   loadRows();
 };
 document.getElementById('next').onclick = () => {
+  if (loading) return;
   offset = offset + LIMIT;
   loadRows();
 };

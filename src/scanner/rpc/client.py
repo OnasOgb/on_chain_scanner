@@ -53,6 +53,7 @@ class JsonRpcClient:
             timeout=timeout,
             transport=transport,
             headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
+            limits=httpx.Limits(max_connections=50, max_keepalive_connections=50),
         )
 
     async def __aenter__(self) -> Self:
@@ -126,3 +127,24 @@ class JsonRpcClient:
     async def get_code(self, address: str) -> bytes:
         result: str = await self.call("eth_getCode", [address, "latest"])
         return bytes.fromhex(result.removeprefix("0x"))
+
+    async def get_transaction(self, tx_hash: str) -> dict[str, Any]:
+        result = await self.call("eth_getTransactionByHash", [tx_hash])
+        if not result:
+            raise RpcError(-32000, f"transaction not found: {tx_hash}")
+        return result
+
+    async def eth_call(self, to: str, data: bytes, block: str = "latest") -> bytes:
+        result = await self.call(
+            "eth_call",
+            [{"to": to, "data": "0x" + data.hex()}, block],
+        )
+        if not result or result == "0x":
+            return b""
+        return bytes.fromhex(result.removeprefix("0x"))
+
+    async def get_block(self, block_number: int, full_txs: bool = False) -> dict[str, Any]:
+        result = await self.call("eth_getBlockByNumber", [hex(block_number), full_txs])
+        if not result:
+            raise RpcError(-32000, f"block not found: {block_number}")
+        return result

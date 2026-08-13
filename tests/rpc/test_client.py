@@ -36,6 +36,55 @@ async def test_get_code_returns_bytes():
         assert await client.get_code("0x" + "11" * 20) == bytes([0x60, 0x80])
 
 
+async def test_get_transaction_returns_dict():
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={"jsonrpc": "2.0", "id": 1, "result": {"from": "0xabc", "hash": "0x1"}},
+        )
+
+    async with make_client(handler) as client:
+        assert await client.get_transaction("0x1") == {"from": "0xabc", "hash": "0x1"}
+
+
+async def test_get_transaction_missing_raises():
+    def handler(request):
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": None})
+
+    async with make_client(handler) as client:
+        with pytest.raises(RpcError):
+            await client.get_transaction("0x1")
+
+
+async def test_eth_call_returns_bytes():
+    def handler(request):
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x6080"})
+
+    async with make_client(handler) as client:
+        assert await client.eth_call("0x" + "11" * 20, bytes.fromhex("06fdde03")) == bytes(
+            [0x60, 0x80]
+        )
+
+
+async def test_eth_call_empty_result():
+    def handler(request):
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x"})
+
+    async with make_client(handler) as client:
+        assert await client.eth_call("0x" + "11" * 20, bytes.fromhex("06fdde03")) == b""
+
+
+async def test_get_block_returns_dict():
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={"jsonrpc": "2.0", "id": 1, "result": {"number": "0x1", "timestamp": "0x64"}},
+        )
+
+    async with make_client(handler) as client:
+        assert await client.get_block(1) == {"number": "0x1", "timestamp": "0x64"}
+
+
 async def test_get_code_handles_empty_account():
     def handler(request):
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x"})
