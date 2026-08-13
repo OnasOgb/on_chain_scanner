@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from scanner.store import Store
+
+
+STATIC_DIR = Path(__file__).parent / "static"
 
 
 def create_app(store: Store) -> FastAPI:
     from fastapi import FastAPI, HTTPException
+    from fastapi.responses import FileResponse
 
     app = FastAPI()
+
+    @app.get("/")
+    def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
 
     @app.get("/api/tables")
     def list_tables() -> list[dict]:

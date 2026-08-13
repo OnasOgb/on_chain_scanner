@@ -58,3 +58,10 @@ def test_rows_endpoint_respects_limit_and_offset(seeded_client):
 def test_rows_endpoint_404s_on_unknown_table(client):
     resp = client.get("/api/tables/secrets/rows")
     assert resp.status_code == 404
+
+
+def test_index_route_serves_html(client):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "text/html" in resp.headers["content-type"]
+    assert "Scanner Dashboard" in resp.text
