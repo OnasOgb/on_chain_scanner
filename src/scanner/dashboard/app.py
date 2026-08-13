@@ -5,7 +5,7 @@ from __future__ import annotations
 from scanner.store import Store
 
 
-def create_app(store: Store):
+def create_app(store: Store) -> FastAPI:
     from fastapi import FastAPI
 
     app = FastAPI()
