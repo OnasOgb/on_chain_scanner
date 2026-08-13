@@ -34,6 +34,15 @@ def _require(name: str) -> str:
     return value
 
 
+def resolve_db_path(db_path: Path | str | None) -> Path | str:
+    """Normalize a --db/DATABASE_URL value the same way for every entry point."""
+    if db_path is None:
+        return Path("scanner.db")
+    if isinstance(db_path, str) and not db_path.startswith("postgresql://"):
+        return Path(db_path)
+    return db_path
+
+
 @dataclass(frozen=True)
 class Config:
     public_rpc: str
@@ -49,10 +58,7 @@ class Config:
     @classmethod
     def load(cls, db_path: Path | str | None = None) -> Config:
         load_dotenv()
-        if db_path is None:
-            db_path = Path("scanner.db")
-        elif isinstance(db_path, str) and not db_path.startswith("postgresql://"):
-            db_path = Path(db_path)
+        db_path = resolve_db_path(db_path)
         return cls(
             public_rpc=_require("PUBLIC_RPC"),
             quicknode_https=_require("QUICKNODE_HTTPS"),

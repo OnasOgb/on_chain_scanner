@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from scanner.config import Config
+from scanner.config import Config, resolve_db_path
 
 
 @pytest.fixture(autouse=True)
@@ -50,3 +50,16 @@ def test_launchpad_selectors_default_empty(tmp_path, monkeypatch):
     monkeypatch.setenv("PUBLIC_RPC", "https://public.example")
     monkeypatch.setenv("QUICKNODE_HTTPS", "https://paid.example")
     assert Config.load(db_path=tmp_path / "s.db").launchpad_selectors == frozenset()
+
+
+def test_resolve_db_path_defaults_to_scanner_db():
+    assert resolve_db_path(None) == Path("scanner.db")
+
+
+def test_resolve_db_path_wraps_sqlite_string_in_path():
+    assert resolve_db_path("custom.db") == Path("custom.db")
+
+
+def test_resolve_db_path_leaves_postgres_url_as_string():
+    url = "postgresql://user:pass@host/db"
+    assert resolve_db_path(url) == url
