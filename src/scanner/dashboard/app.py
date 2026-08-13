@@ -6,7 +6,7 @@ from scanner.store import Store
 
 
 def create_app(store: Store) -> FastAPI:
-    from fastapi import FastAPI
+    from fastapi import FastAPI, HTTPException
 
     app = FastAPI()
 
@@ -22,5 +22,15 @@ def create_app(store: Store) -> FastAPI:
             }
             for table in store.list_tables()
         ]
+
+    @app.get("/api/tables/{table}/rows")
+    def table_rows(table: str, limit: int = 50, offset: int = 0) -> dict:
+        limit = min(limit, 200)
+        try:
+            columns, rows = store.table_rows(table, limit=limit, offset=offset)
+            total = store.table_row_count(table)
+        except ValueError:
+            raise HTTPException(status_code=404, detail=f"unknown table: {table}")
+        return {"columns": columns, "rows": rows, "total": total}
 
     return app
