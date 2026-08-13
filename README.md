@@ -39,11 +39,19 @@ cp .env.example .env
 ```
 uv run python -m scanner backfill    # scan Initialize logs from genesis to head
 uv run python -m scanner calibrate   # run the Phase 2 gate; exits 1 on failure
+uv run python -m scanner dashboard   # serve a read-only data browser (requires: uv pip install -e '.[dashboard]')
 ```
 
 The `--db` argument defaults to the `DATABASE_URL` environment variable. To use a
 different database, pass `--db <path>` explicitly. Without `DATABASE_URL` or `--db`,
 it defaults to local SQLite (`scanner.db`).
+
+The `dashboard` command serves a read-only browser UI on `http://127.0.0.1:8000` by default.
+Use `--port <port>` to serve on a different port:
+
+```
+uv run python -m scanner dashboard --port 9000
+```
 
 ## Tests
 

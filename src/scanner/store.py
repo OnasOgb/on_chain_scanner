@@ -61,6 +61,7 @@ class Store:
         self._is_postgres = False
 
         if db_path is None:
+            # check_same_thread=False allows SQLite to be used from FastAPI's async thread pool
             self._conn = sqlite3.connect(":memory:", check_same_thread=False)
             self._conn.execute("PRAGMA journal_mode=WAL")
         elif isinstance(db_path, str) and db_path.startswith("postgresql://"):
@@ -69,6 +70,7 @@ class Store:
             self._is_postgres = True
             self._conn = psycopg2.connect(db_path)
         else:
+            # check_same_thread=False allows SQLite to be used from FastAPI's async thread pool
             self._conn = sqlite3.connect(
                 db_path if isinstance(db_path, Path) else Path(db_path),
                 check_same_thread=False,

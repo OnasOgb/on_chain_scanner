@@ -11,7 +11,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 
 
 def create_app(store: Store) -> FastAPI:
-    from fastapi import FastAPI, HTTPException
+    from fastapi import FastAPI, HTTPException, Query
     from fastapi.responses import FileResponse
 
     app = FastAPI()
@@ -34,8 +34,7 @@ def create_app(store: Store) -> FastAPI:
         ]
 
     @app.get("/api/tables/{table}/rows")
-    def table_rows(table: str, limit: int = 50, offset: int = 0) -> dict:
-        limit = min(limit, 200)
+    def table_rows(table: str, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)) -> dict:
         try:
             columns, rows = store.table_rows(table, limit=limit, offset=offset)
             total = store.table_row_count(table)

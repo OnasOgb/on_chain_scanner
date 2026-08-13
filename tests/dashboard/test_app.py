@@ -65,3 +65,28 @@ def test_index_route_serves_html(client):
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
     assert "Scanner Dashboard" in resp.text
+
+
+def test_rows_endpoint_rejects_negative_limit(seeded_client):
+    resp = seeded_client.get("/api/tables/contracts/rows?limit=-1")
+    assert resp.status_code == 422  # Validation error
+
+
+def test_rows_endpoint_rejects_limit_exceeding_max(seeded_client):
+    resp = seeded_client.get("/api/tables/contracts/rows?limit=1000")
+    assert resp.status_code == 422  # Validation error
+
+
+def test_rows_endpoint_rejects_negative_offset(seeded_client):
+    resp = seeded_client.get("/api/tables/contracts/rows?offset=-5")
+    assert resp.status_code == 422  # Validation error
+
+
+def test_rows_endpoint_accepts_zero_offset(seeded_client):
+    resp = seeded_client.get("/api/tables/contracts/rows?offset=0")
+    assert resp.status_code == 200
+
+
+def test_rows_endpoint_accepts_max_limit(seeded_client):
+    resp = seeded_client.get("/api/tables/contracts/rows?limit=200")
+    assert resp.status_code == 200
