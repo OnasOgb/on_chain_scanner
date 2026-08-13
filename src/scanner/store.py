@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS cursors (
 );
 """
 
+KNOWN_TABLES = ("contracts", "identities", "pools", "cursors")
+
 
 class Store:
     def __init__(self, db_path: Path | str | None) -> None:
@@ -279,3 +281,42 @@ class Store:
         )[0][0]
         pools = self._execute("SELECT COUNT(*) FROM pools")[0][0]
         return {"contracts": contracts, "identities": identities, "pools": pools}
+
+    # --- generic introspection (dashboard) --------------------------------
+
+    def _check_known_table(self, table: str) -> None:
+        if table not in KNOWN_TABLES:
+            raise ValueError(f"unknown table: {table!r}")
+
+    def list_tables(self) -> list[str]:
+        return list(KNOWN_TABLES)
+
+    def table_columns(self, table: str) -> list[tuple[str, str]]:
+        self._check_known_table(table)
+        if self._is_postgres:
+            cursor = self._conn.cursor()
+            cursor.execute(
+                "SELECT column_name, data_type FROM information_schema.columns "
+                "WHERE table_name = %s ORDER BY ordinal_position",
+                (table,),
+            )
+            rows = cursor.fetchall()
+            cursor.close()
+            return [(name, dtype) for name, dtype in rows]
+        rows = self._conn.execute(f"PRAGMA table_info({table})").fetchall()
+        return [(row[1], row[2]) for row in rows]
+
+    def table_row_count(self, table: str) -> int:
+        self._check_known_table(table)
+        rows = self._execute(f"SELECT COUNT(*) FROM {table}")
+        return rows[0][0]
+
+    def table_rows(self, table: str, limit: int, offset: int) -> tuple[list[str], list[tuple]]:
+        self._check_known_table(table)
+        columns = [name for name, _ in self.table_columns(table)]
+        order_by = ", ".join(columns)
+        rows = self._execute(
+            f"SELECT * FROM {table} ORDER BY {order_by} LIMIT ? OFFSET ?",
+            (limit, offset),
+        )
+        return columns, [tuple(row) for row in rows]

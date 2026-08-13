@@ -210,3 +210,55 @@ def test_record_verdict_upserts_permissions_and_bonding_curve(store):
     assert permissions == int(HookFlag(0x2222))  # Should be 0x2222, not 0x1111
     assert bonding_curve == 1  # Should be True (1), not False (0)
     assert reasons == "signal2"  # Should be from second verdict, not first
+
+
+# --- introspection (dashboard) ---
+
+
+def test_list_tables_returns_all_known_tables(store):
+    assert store.list_tables() == ["contracts", "identities", "pools", "cursors"]
+
+
+def test_table_columns_returns_name_and_type_pairs(store):
+    columns = store.table_columns("contracts")
+    names = [name for name, _ in columns]
+    assert names == ["address", "length", "digest", "first_seen_block"]
+
+
+def test_table_columns_rejects_unknown_table(store):
+    with pytest.raises(ValueError):
+        store.table_columns("secrets")
+
+
+def test_table_row_count_reflects_inserts(store):
+    assert store.table_row_count("contracts") == 0
+    store.record_contract("0xaaa", IDENT, 100)
+    assert store.table_row_count("contracts") == 1
+
+
+def test_table_row_count_rejects_unknown_table(store):
+    with pytest.raises(ValueError):
+        store.table_row_count("secrets")
+
+
+def test_table_rows_returns_columns_and_data(store):
+    store.record_contract("0xaaa", IDENT, 100)
+    store.record_contract("0xbbb", OTHER, 101)
+    columns, rows = store.table_rows("contracts", limit=10, offset=0)
+    assert columns == ["address", "length", "digest", "first_seen_block"]
+    assert len(rows) == 2
+
+
+def test_table_rows_respects_limit_and_offset(store):
+    for i in range(5):
+        store.record_contract(f"0x{i:040x}", IDENT, i)
+    _, page1 = store.table_rows("contracts", limit=2, offset=0)
+    _, page2 = store.table_rows("contracts", limit=2, offset=2)
+    assert len(page1) == 2
+    assert len(page2) == 2
+    assert page1 != page2
+
+
+def test_table_rows_rejects_unknown_table(store):
+    with pytest.raises(ValueError):
+        store.table_rows("secrets", limit=10, offset=0)
