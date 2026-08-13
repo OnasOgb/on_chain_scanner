@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
-
 from scanner.store import Store
 
 
-def create_app(store: Store) -> FastAPI:
+def create_app(store: Store):
+    from fastapi import FastAPI
+
     app = FastAPI()
 
     @app.get("/api/tables")
